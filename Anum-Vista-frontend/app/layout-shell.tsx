@@ -69,7 +69,7 @@ function Sidebar({
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  if (!isAuthenticated || pathname === "/login") return null;
+  if (!isAuthenticated || pathname === "/" || pathname === "/login") return null;
 
   const isSuperAdmin = user?.role === "super_admin";
   const isSeniorAdmin = user?.role === "senior_admin";
@@ -441,7 +441,7 @@ function Sidebar({
 
 function ShellContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isLoginPage = pathname === "/login";
+  const isPublicPage = pathname === "/" || pathname === "/login";
   const [collapsed, setCollapsed] = useState(false);
   const { isLoggingOut } = useAuth();
 
@@ -475,10 +475,10 @@ function ShellContent({ children }: { children: React.ReactNode }) {
       </Suspense>
       <main
         className={`min-h-screen flex-1 overflow-x-hidden ${
-          isLoginPage ? "" : "p-4 sm:p-6 lg:p-8"
+          isPublicPage ? "" : "p-4 sm:p-6 lg:p-8"
         }`}
       >
-        <div className={isLoginPage ? "" : "max-w-7xl mx-auto space-y-6"}>
+        <div className={isPublicPage ? "" : "max-w-7xl mx-auto space-y-6"}>
           <Suspense
             fallback={<div className="h-32 animate-pulse rounded-xl bg-slate-200 dark:bg-white/5" />}
           >

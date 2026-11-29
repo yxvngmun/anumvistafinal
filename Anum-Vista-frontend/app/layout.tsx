@@ -20,6 +20,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <meta name="facebook-domain-verification" content="f7k6b8ja9vislfbqigt3dliinjo4kr" />
         <Script id="theme-init" strategy="beforeInteractive">
           {`try {
             if (localStorage.getItem('av_theme') === 'dark') {
