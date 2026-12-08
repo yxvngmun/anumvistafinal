@@ -352,6 +352,9 @@ export default function PrivacyPage() {
             <Link href="/privacy" className="font-semibold text-white underline-offset-4 hover:underline">
               Privacy policy
             </Link>
+            <Link href="/terms" className="font-semibold text-white underline-offset-4 hover:underline">
+              Terms of service
+            </Link>
             <Link href="/" className="text-slate-400 underline-offset-4 hover:text-white hover:underline">
               Back to the website
             </Link>

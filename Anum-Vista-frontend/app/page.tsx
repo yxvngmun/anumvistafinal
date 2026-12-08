@@ -213,9 +213,14 @@ export default function HomePage() {
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-6xl flex-col gap-3 px-6 py-4 text-sm sm:flex-row sm:items-center sm:justify-between">
             <p className="text-slate-500">Anum Vista Welfare Association</p>
-            <Link href="/privacy" className="font-semibold text-white underline-offset-4 hover:underline">
-              Privacy policy
-            </Link>
+            <div className="flex flex-col gap-2 sm:items-end">
+              <Link href="/privacy" className="font-semibold text-white underline-offset-4 hover:underline">
+                Privacy policy
+              </Link>
+              <Link href="/terms" className="font-semibold text-white underline-offset-4 hover:underline">
+                Terms of service
+              </Link>
+            </div>
           </div>
         </div>
       </footer>

@@ -69,7 +69,7 @@ function Sidebar({
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  if (!isAuthenticated || pathname === "/" || pathname === "/login" || pathname === "/privacy") return null;
+  if (!isAuthenticated || pathname === "/" || pathname === "/login" || pathname === "/privacy" || pathname === "/terms") return null;
 
   const isSuperAdmin = user?.role === "super_admin";
   const isSeniorAdmin = user?.role === "senior_admin";
@@ -441,7 +441,7 @@ function Sidebar({
 
 function ShellContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isPublicPage = pathname === "/" || pathname === "/login" || pathname === "/privacy";
+  const isPublicPage = pathname === "/" || pathname === "/login" || pathname === "/privacy" || pathname === "/terms";
   const [collapsed, setCollapsed] = useState(false);
   const { isLoggingOut } = useAuth();
 

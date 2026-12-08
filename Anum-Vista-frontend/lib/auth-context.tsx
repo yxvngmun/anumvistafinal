@@ -65,9 +65,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [fetchMe]);
 
-  // Redirect to login if not authenticated (landing, login, and privacy stay public)
+  // Redirect to login if not authenticated (landing, login, privacy, and terms stay public)
   useEffect(() => {
-    const isPublicPath = pathname === "/" || pathname === "/login" || pathname === "/privacy";
+    const isPublicPath = pathname === "/" || pathname === "/login" || pathname === "/privacy" || pathname === "/terms";
     if (!isLoading && !token && !isPublicPath) {
       router.push("/login");
     }
