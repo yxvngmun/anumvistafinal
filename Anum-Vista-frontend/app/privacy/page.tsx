@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
   title: "Privacy policy — Anum Vista",
@@ -13,15 +12,7 @@ const LAST_UPDATED = "9 December 2026";
 const ADDRESS = "ROOM NO 1 , 3RD FLOOR PLOT NO D-2, ANUM VISTA, BLOCK -L NORTH NAZIMABAD, Karachi Central North Nazimabad Town";
 const PHONE_DISPLAY = "+92 322 3502909";
 const PHONE_TEL = "+923223502909";
-
-function Todo({ children }: { children: ReactNode }) {
-  return (
-    <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-950">
-      <span className="font-semibold">TODO: </span>
-      {children}
-    </p>
-  );
-}
+const PRIVACY_EMAIL = "privacy@anumvista.com";
 
 const sections = [
   { href: "#data-we-collect", label: "Data we collect" },
@@ -128,9 +119,6 @@ export default function PrivacyPage() {
             <li>In-app notifications for that staff user.</li>
             <li>An audit log of staff actions, including sign-in, resident edits, and transaction decisions. The log stores the username and a short JSON note of what changed.</li>
           </ul>
-          <Todo>
-            A public contact email for the association is not recorded in this project. The published contact methods are the phone number and postal address below.
-          </Todo>
         </section>
 
         <section id="how-we-use-it" className="mt-12 scroll-mt-8">
@@ -200,11 +188,15 @@ export default function PrivacyPage() {
           <h3 className="mt-6 text-base font-semibold text-slate-950">How to opt out</h3>
           <ol className="mt-3 list-decimal space-y-2 pl-5 text-base leading-7 text-slate-700">
             <li>
-              Call{" "}
+              Email{" "}
+              <a href={`mailto:${PRIVACY_EMAIL}`} className="font-medium text-slate-950 underline underline-offset-4">
+                {PRIVACY_EMAIL}
+              </a>
+              , call{" "}
               <a href={`tel:${PHONE_TEL}`} className="font-medium text-slate-950 underline underline-offset-4">
                 {PHONE_DISPLAY}
-              </a>{" "}
-              or write to the address in the contact section. You do not need a portal login.
+              </a>
+              , or write to the address in the contact section. You do not need a portal login.
             </li>
             <li>Say that you do not want WhatsApp messages from Anum Vista Welfare Association.</li>
             <li>Give the phone number that should stop receiving messages, and your name and flat number if you have them.</li>
@@ -213,11 +205,8 @@ export default function PrivacyPage() {
             Staff record the opt-out by setting that resident’s WhatsApp status to opted out. The portal then refuses further WhatsApp sends to that number. You can also block the association’s WhatsApp number in the WhatsApp app. Blocking is handled by WhatsApp.
           </p>
           <p className="mt-3 text-base leading-7 text-slate-700">
-            The portal does not read WhatsApp replies. A message such as “STOP” is not processed automatically. Opt out by phone or post so staff can mark the number.
+            The portal does not read WhatsApp replies. A message such as “STOP” is not processed automatically. Opt out by email, phone, or post so staff can mark the number. The association handles an opt-out within 3 to 5 business days.
           </p>
-          <Todo>
-            No response time for opt-out requests is published. Requests are handled manually.
-          </Todo>
         </section>
 
         <section id="third-parties" className="mt-12 scroll-mt-8">
@@ -243,9 +232,9 @@ export default function PrivacyPage() {
             </a>
             .
           </p>
-          <Todo>
-            This page does not list a lawyer, accountant, bank, or government body as a recipient. If the association later shares records with one of them, this page needs to say so. Nothing in the software sells personal data or sends it to an advertising network.
-          </Todo>
+          <p className="mt-3 text-base leading-7 text-slate-700">
+            No other person or organization receives these records. That includes an accountant, lawyer, bank, or government body. The association does not sell personal data.
+          </p>
         </section>
 
         <section id="storage" className="mt-12 scroll-mt-8">
@@ -260,11 +249,8 @@ export default function PrivacyPage() {
             <li>WhatsApp message text and delivery status are not written into our database.</li>
           </ul>
           <p className="mt-3 text-base leading-7 text-slate-700">
-            Records stay in the database until a staff member deletes or edits them, or until the association completes a deletion request. The software has no automatic retention period and no scheduled purge.
+            The association keeps resident details, CNIC numbers, payment records, staff accounts, and the audit log for 1 week, including after someone moves out and after a deletion request, and then deletes them. Only the admin can open the database and its backups.
           </p>
-          <Todo>
-            How long payment records, CNIC numbers, and audit logs are kept after someone moves out is not decided. Backups, who can open the database, and encryption of data at rest are not described in this project. This page does not claim a security certification.
-          </Todo>
         </section>
 
         <section id="your-rights" className="mt-12 scroll-mt-8">
@@ -279,14 +265,11 @@ export default function PrivacyPage() {
             <li>To stop WhatsApp messages, using the opt-out steps above.</li>
           </ul>
           <p className="mt-3 text-base leading-7 text-slate-700">
-            Call {PHONE_DISPLAY} or write to the postal address in the contact section. Tell us your name, flat number if you have one, and the phone number on the record so we can find it. If you are a staff user, include your username.
+            Email {PRIVACY_EMAIL}, call {PHONE_DISPLAY}, or write to the postal address in the contact section. Tell us your name, flat number if you have one, and the phone number on the record so we can find it. If you are a staff user, include your username. The association answers an access, correction, opt-out, or deletion request within 3 to 5 business days.
           </p>
           <p className="mt-3 text-base leading-7 text-slate-700">
             There is no form or button on this website for these requests. They are handled manually by the association. This page does not claim compliance with a particular privacy statute.
           </p>
-          <Todo>
-            No number of days is published for how long the association takes to answer an access, correction, opt-out, or deletion request.
-          </Todo>
         </section>
 
         <section id="data-deletion" className="mt-12 scroll-mt-8">
@@ -296,11 +279,15 @@ export default function PrivacyPage() {
           </p>
           <ol className="mt-3 list-decimal space-y-2 pl-5 text-base leading-7 text-slate-700">
             <li>
-              Contact us by phone at{" "}
+              Email{" "}
+              <a href={`mailto:${PRIVACY_EMAIL}`} className="font-medium text-slate-950 underline underline-offset-4">
+                {PRIVACY_EMAIL}
+              </a>
+              , call{" "}
               <a href={`tel:${PHONE_TEL}`} className="font-medium text-slate-950 underline underline-offset-4">
                 {PHONE_DISPLAY}
-              </a>{" "}
-              or by post at the address in the contact section.
+              </a>
+              , or write to the address in the contact section.
             </li>
             <li>Say that you are requesting deletion of your personal data.</li>
             <li>Include your name, your flat number if you have one, and the phone number saved on the record. A staff user should include their username.</li>
@@ -310,12 +297,9 @@ export default function PrivacyPage() {
           <p className="mt-3 text-base leading-7 text-slate-700">
             We will look up the matching record and delete the personal data you asked us to remove from the portal. We will tell you what was deleted. The portal does not keep a copy of WhatsApp message text. Phone numbers and message content already sent to Meta were processed by Meta to deliver those messages. We cannot delete Meta’s copies. Meta’s privacy policy, linked above, describes Meta’s own handling of that information.
           </p>
-          <Todo>
-            There is no email address on this website for deletion requests. Phone and post are the methods available here.
-          </Todo>
-          <Todo>
-            No completion time is published. Deletion is manual. It is also not decided which payment or audit records the association will keep after a deletion request. If something is kept, we will tell you what was kept and the reason we still have.
-          </Todo>
+          <p className="mt-3 text-base leading-7 text-slate-700">
+            Deletion is handled by the association within 3 to 5 business days. Records covered by a deletion request are kept for 1 week and then deleted. Copies Meta already processed stay with Meta, as described above.
+          </p>
         </section>
 
         <section id="cookies" className="mt-12 scroll-mt-8">
@@ -342,6 +326,12 @@ export default function PrivacyPage() {
               {ADDRESS}
             </address>
             <p className="mt-3 text-base text-slate-700">
+              Email:{" "}
+              <a href={`mailto:${PRIVACY_EMAIL}`} className="font-semibold text-slate-950 underline underline-offset-4">
+                {PRIVACY_EMAIL}
+              </a>
+            </p>
+            <p className="mt-3 text-base text-slate-700">
               Phone:{" "}
               <a href={`tel:${PHONE_TEL}`} className="font-semibold text-slate-950 underline underline-offset-4">
                 {PHONE_DISPLAY}
@@ -349,7 +339,6 @@ export default function PrivacyPage() {
             </p>
             <p className="mt-3 text-sm text-slate-600">Last updated: {LAST_UPDATED}</p>
           </div>
-          <Todo>Add a monitored email address for privacy and data-deletion requests when the association has one.</Todo>
         </section>
       </main>
 
