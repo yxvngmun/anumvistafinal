@@ -62,6 +62,8 @@ class OccupantBase(BaseModel):
     tenant_name: Optional[str] = None
     tenant_contact: Optional[str] = None
     tenant_cnic: Optional[str] = None
+    whatsapp_consent: str = "unknown"
+    whatsapp_consent_at: Optional[datetime] = None
 
 class OccupantOut(OccupantBase):
     id: int
@@ -216,6 +218,7 @@ class OccupantUpdate(BaseModel):
     tenant_name: Optional[str] = None
     tenant_contact: Optional[str] = None
     tenant_cnic: Optional[str] = None
+    whatsapp_consent: Optional[str] = None
 
 
 class BaseFeeUpdate(BaseModel):
@@ -409,6 +412,8 @@ class DueReminderEntry(BaseModel):
     name: str
     unit_no: str
     contact: Optional[str] = None
+    whatsapp_consent: str = "unknown"
+    whatsapp_consent_at: Optional[datetime] = None
     monthly_fee: Decimal
     months_overdue: int
     total_due: Decimal

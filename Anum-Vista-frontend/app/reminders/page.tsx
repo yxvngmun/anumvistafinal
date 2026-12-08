@@ -175,7 +175,13 @@ export default function RemindersPage() {
                       {fmt(e.total_due)}
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      {e.contact ? (
+                      {!e.contact ? (
+                        <span className="text-[11px] text-slate-400 dark:text-zinc-500">No contact</span>
+                      ) : e.whatsapp_consent === "opted_out" ? (
+                        <span className="text-[11px] text-slate-400 dark:text-zinc-500">Opted out</span>
+                      ) : e.whatsapp_consent !== "agreed" ? (
+                        <span className="text-[11px] text-slate-400 dark:text-zinc-500">No consent</span>
+                      ) : (
                         <button
                           type="button"
                           disabled={st === "sending"}
@@ -184,8 +190,6 @@ export default function RemindersPage() {
                         >
                           {st === "sending" ? "Sending..." : st === "sent" ? "Sent ✓" : "Send WhatsApp"}
                         </button>
-                      ) : (
-                        <span className="text-[11px] text-slate-400 dark:text-zinc-500">No contact</span>
                       )}
                     </td>
                   </tr>

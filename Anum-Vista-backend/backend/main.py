@@ -179,6 +179,10 @@ def _ensure_all_model_columns() -> None:
                 conn.execute(text("ALTER TABLE occupants ADD COLUMN cnic VARCHAR"))
             if "contact" not in occ_cols:
                 conn.execute(text("ALTER TABLE occupants ADD COLUMN contact VARCHAR"))
+            if "whatsapp_consent" not in occ_cols:
+                conn.execute(text("ALTER TABLE occupants ADD COLUMN whatsapp_consent VARCHAR NOT NULL DEFAULT 'unknown'"))
+            if "whatsapp_consent_at" not in occ_cols:
+                conn.execute(text("ALTER TABLE occupants ADD COLUMN whatsapp_consent_at DATETIME"))
             if "partial_paid_amount" not in occ_cols:
                 conn.execute(text("ALTER TABLE occupants ADD COLUMN partial_paid_amount NUMERIC(10, 2) NOT NULL DEFAULT 0"))
 
@@ -525,8 +529,20 @@ def update_tenant(
 
     old_name = occupant.name
     occupant.name = name
+    old_contact = occupant.contact
+    old_consent = occupant.whatsapp_consent or "unknown"
     if payload.contact is not None:
         occupant.contact = payload.contact.strip() or None
+    contact_changed = payload.contact is not None and (occupant.contact or "") != (old_contact or "")
+    if payload.whatsapp_consent is not None:
+        consent = payload.whatsapp_consent.strip().lower()
+        if consent not in ("unknown", "agreed", "opted_out"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="whatsapp_consent must be unknown, agreed, or opted_out")
+        occupant.whatsapp_consent = consent
+        occupant.whatsapp_consent_at = datetime.utcnow()
+    elif contact_changed:
+        occupant.whatsapp_consent = "unknown"
+        occupant.whatsapp_consent_at = None
     if payload.cnic is not None:
         occupant.cnic = payload.cnic.strip() or None
     if payload.status is not None:
@@ -557,6 +573,8 @@ def update_tenant(
             "old_name": old_name,
             "new_name": name,
             "unit_no": occupant.unit.unit_no if occupant.unit else "",
+            "old_whatsapp_consent": old_consent,
+            "new_whatsapp_consent": occupant.whatsapp_consent or "unknown",
         })
     except Exception as audit_err:
         print(f"Warning: Failed to create audit log for resident update: {audit_err}")
@@ -1780,6 +1798,8 @@ def get_due_reminders(
             name=occ.name,
             unit_no=occ.unit.unit_no if occ.unit else "",
             contact=occ.contact,
+            whatsapp_consent=occ.whatsapp_consent or "unknown",
+            whatsapp_consent_at=occ.whatsapp_consent_at,
             monthly_fee=monthly_fee,
             months_overdue=months_overdue,
             total_due=dues,
@@ -1837,21 +1857,41 @@ def get_whatsapp_config(user: models.User = Depends(require_admin)):
     return {"configured": is_configured(), "provider": get_provider_name()}
 
 
+def _agreed_whatsapp_phone(db: Session, occupant_id):
+    """Return the stored contact only when this resident has agreed to WhatsApp."""
+    if occupant_id is None:
+        raise HTTPException(status_code=400, detail="occupant_id is required")
+    try:
+        occupant_id = int(occupant_id)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="occupant_id is required")
+    occupant = db.query(models.Occupant).filter(models.Occupant.id == occupant_id).first()
+    if not occupant:
+        raise HTTPException(status_code=404, detail="Resident not found")
+    if (occupant.whatsapp_consent or "unknown") != "agreed":
+        raise HTTPException(
+            status_code=403,
+            detail="WhatsApp messages are blocked until this resident has agreed",
+        )
+    phone = (occupant.contact or "").strip()
+    if not phone:
+        raise HTTPException(status_code=400, detail="This resident has no phone number")
+    return occupant, phone
+
+
 @app.post("/api/whatsapp/send")
 def send_whatsapp_message(
     payload: dict,
     db: Session = Depends(get_db),
     user: models.User = Depends(require_admin),
 ):
-    phone = payload.get("phone", "")
-    message = payload.get("message", "")
-    occupant_id = payload.get("occupant_id")
+    message = (payload.get("message") or "").strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="message is required")
 
-    if not phone or not message:
-        raise HTTPException(status_code=400, detail="phone and message are required")
-
+    occupant, phone = _agreed_whatsapp_phone(db, payload.get("occupant_id"))
     adapter = get_adapter()
-    result = adapter.send_message(WhatsAppMessage(to=phone, body=message, occupant_id=occupant_id))
+    result = adapter.send_message(WhatsAppMessage(to=phone, body=message, occupant_id=occupant.id))
 
     if result.success:
         return {"ok": True, "message": f"Sent to {phone}", "message_id": result.message_id}
@@ -1868,12 +1908,26 @@ def send_whatsapp_bulk(
     if not entries:
         raise HTTPException(status_code=400, detail="entries list is required")
 
+    messages = []
+    skipped = 0
+    for entry in entries:
+        message = (entry.get("message") or "").strip()
+        occupant_id = entry.get("occupant_id")
+        if not message or occupant_id is None:
+            skipped += 1
+            continue
+        try:
+            occupant, phone = _agreed_whatsapp_phone(db, occupant_id)
+        except HTTPException:
+            skipped += 1
+            continue
+        messages.append(WhatsAppMessage(to=phone, body=message, occupant_id=occupant.id))
+
+    if not messages:
+        return {"ok": True, "sent": 0, "failed": 0, "skipped": skipped}
+
     adapter = get_adapter()
-    messages = [
-        WhatsAppMessage(to=e["phone"], body=e["message"], occupant_id=e.get("occupant_id"))
-        for e in entries
-    ]
     results = adapter.send_bulk(messages)
     sent = sum(1 for r in results if r.success)
     failed = len(results) - sent
-    return {"ok": True, "sent": sent, "failed": failed}
+    return {"ok": True, "sent": sent, "failed": failed, "skipped": skipped}

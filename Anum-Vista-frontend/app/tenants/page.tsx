@@ -41,6 +41,11 @@ const computeStatus = (t: Occupant): "Overdue" | "Settled" | "Advance" => {
 
 const MAINTENANCE_RECEIVER = "Naveed";
 
+const WHATSAPP_CONSENT_WORDING =
+  "I agree to receive WhatsApp messages from Anum Vista Welfare Association about building matters, such as maintenance dues, on this number.";
+
+type WhatsAppConsent = "unknown" | "agreed" | "opted_out";
+
 export default function TenantsPage() {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === "super_admin";
@@ -61,6 +66,7 @@ export default function TenantsPage() {
   const [tenantName, setTenantName] = useState("");
   const [tenantContact, setTenantContact] = useState("");
   const [tenantCnic, setTenantCnic] = useState("");
+  const [whatsappConsent, setWhatsappConsent] = useState<WhatsAppConsent>("unknown");
   const [editError, setEditError] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const [creditedTo] = useState<string>(MAINTENANCE_RECEIVER);
@@ -145,6 +151,8 @@ export default function TenantsPage() {
     setTenantName(t.tenant_name || "");
     setTenantContact(t.tenant_contact || "");
     setTenantCnic(t.tenant_cnic || "");
+    const consent = t.whatsapp_consent;
+    setWhatsappConsent(consent === "agreed" || consent === "opted_out" ? consent : "unknown");
     setEditError(null);
   };
 
@@ -169,6 +177,7 @@ export default function TenantsPage() {
         tenant_name: isRental ? (tenantName.trim() || undefined) : undefined,
         tenant_contact: isRental ? (tenantContact.trim() || undefined) : undefined,
         tenant_cnic: isRental ? (tenantCnic.trim() || undefined) : undefined,
+        whatsapp_consent: whatsappConsent,
       });
       qc.invalidateQueries({ queryKey: ["tenants"] });
       setToast({ type: "success", message: `Updated Flat ${editingTenant.unit.unit_no} (${trimmed} · ${editStatus})` });
@@ -871,10 +880,34 @@ export default function TenantsPage() {
                 <input
                   type="text"
                   value={editContact}
-                  onChange={(e) => setEditContact(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setEditContact(next);
+                    if (next.trim() !== (editingTenant?.contact || "").trim()) {
+                      setWhatsappConsent("unknown");
+                    }
+                  }}
                   placeholder="e.g. 0300-1234567"
                   className="w-full rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-white/[0.04] px-4 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-black dark:focus:border-white"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-zinc-200 mb-1">
+                  WhatsApp messages
+                </label>
+                <select
+                  value={whatsappConsent}
+                  onChange={(e) => setWhatsappConsent(e.target.value as WhatsAppConsent)}
+                  className="w-full rounded-lg border border-slate-300 dark:border-white/15 bg-white dark:bg-[#0d131f] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-black dark:focus:border-white font-semibold"
+                >
+                  <option value="unknown">Not asked</option>
+                  <option value="agreed">Agreed</option>
+                  <option value="opted_out">Opted out</option>
+                </select>
+                <p className="mt-2 text-xs leading-5 text-slate-500 dark:text-zinc-400">
+                  {WHATSAPP_CONSENT_WORDING} Changing the phone number clears this choice unless you set it again in the same save.
+                </p>
               </div>
 
               <div>

@@ -258,6 +258,8 @@ export interface DueReminderEntry {
   name: string;
   unit_no: string;
   contact: string | null;
+  whatsapp_consent?: "unknown" | "agreed" | "opted_out" | string | null;
+  whatsapp_consent_at?: string | null;
   monthly_fee: string;
   months_overdue: number;
   total_due: string;
@@ -497,6 +499,7 @@ export const api = {
       tenant_name?: string;
       tenant_contact?: string;
       tenant_cnic?: string;
+      whatsapp_consent?: "unknown" | "agreed" | "opted_out";
     },
   ): Promise<Occupant> =>
     fetchJson<Occupant>(`/tenants/${occupantId}`, {
@@ -546,7 +549,7 @@ export const api = {
   sendWhatsAppReminder: (payload: WhatsAppSendPayload): Promise<{ ok: boolean; message: string }> =>
     fetchJson("/whatsapp/send", { method: "POST", body: JSON.stringify(payload) }),
 
-  sendWhatsAppBulk: (payload: WhatsAppBulkPayload): Promise<{ ok: boolean; sent: number; failed: number }> =>
+  sendWhatsAppBulk: (payload: WhatsAppBulkPayload): Promise<{ ok: boolean; sent: number; failed: number; skipped?: number }> =>
     fetchJson("/whatsapp/send-bulk", { method: "POST", body: JSON.stringify(payload) }),
 
   getWhatsAppConfig: (): Promise<{ configured: boolean; provider: string | null }> =>

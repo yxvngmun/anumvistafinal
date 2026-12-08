@@ -51,6 +51,8 @@ export interface Occupant {
   tenant_name?: string | null;
   tenant_contact?: string | null;
   tenant_cnic?: string | null;
+  whatsapp_consent?: "unknown" | "agreed" | "opted_out" | string | null;
+  whatsapp_consent_at?: string | null;
   hasPastDues?: boolean;
   unpaidPastMonths?: string[];
   paidMonths?: string[];

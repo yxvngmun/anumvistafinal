@@ -96,6 +96,10 @@ class Occupant(Base):
     tenant_contact = Column(String, nullable=True)
     tenant_cnic = Column(String, nullable=True)
 
+    # unknown | agreed | opted_out — applies to the occupant's contact number
+    whatsapp_consent = Column(String, nullable=False, default="unknown", server_default="unknown")
+    whatsapp_consent_at = Column(DateTime, nullable=True)
+
     unit = relationship("Unit", back_populates="occupants")
     transactions = relationship("Transaction", back_populates="occupant")
 
