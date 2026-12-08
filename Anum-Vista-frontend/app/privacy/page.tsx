@@ -58,7 +58,7 @@ export default function PrivacyPage() {
           Privacy policy
         </h1>
         <p className="mt-4 text-base leading-7 text-slate-700">
-          This policy describes how Anum Vista Welfare Association handles personal data in this website and in the apartment finance portal used for the Anum Vista building in North Nazimabad, Karachi. It is based on what the software does today. Where a practice is not built or not decided, it is marked TODO.
+          This policy describes how Anum Vista Welfare Association handles personal data in this website and in the apartment finance portal used for the Anum Vista building in North Nazimabad, Karachi. It is based on what the software does today and on the association’s stated practices.
         </p>
         <p className="mt-3 text-sm font-medium text-slate-600">Last updated: {LAST_UPDATED}</p>
         <p className="mt-3 text-sm leading-6 text-slate-600">
