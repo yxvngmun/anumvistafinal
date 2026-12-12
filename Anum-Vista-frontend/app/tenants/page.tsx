@@ -24,6 +24,19 @@ const formatMonthDisplay = (keyOrLabel: string): string => {
   return keyOrLabel;
 };
 
+const receiptMonthsOf = (tx: Transaction): string[] => {
+  const head = (tx.notes || "").split("(")[0];
+  const found = head.match(/\d{4}-\d{2}/g) || [];
+  const unique = [...new Set(found.filter((month) => {
+    const value = Number(month.slice(5));
+    return value >= 1 && value <= 12;
+  }))];
+  if (unique.length) return unique;
+  const parsed = new Date(tx.date);
+  if (Number.isNaN(parsed.getTime())) return [];
+  return [`${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}`];
+};
+
 const computeStatus = (t: Occupant): "Overdue" | "Settled" | "Advance" => {
   if (t.payment_status === "Advance" || t.payment_status === "Settled" || t.payment_status === "Overdue") {
     return t.payment_status;
@@ -86,6 +99,8 @@ export default function TenantsPage() {
   // Receipts history & Super Admin Restore
   const [historyTenant, setHistoryTenant] = useState<Occupant | null>(null);
   const [historyTxns, setHistoryTxns] = useState<Transaction[]>([]);
+  const [sentReceiptMonths, setSentReceiptMonths] = useState<string[]>([]);
+  const [sendingReceiptId, setSendingReceiptId] = useState<number | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<Transaction | null>(null);
   const [restoreReason, setRestoreReason] = useState("");
@@ -237,6 +252,24 @@ export default function TenantsPage() {
     setManualAmount(nextSum > 0 ? String(nextSum) : "");
   };
 
+  const whatsappAfterReceipt = async (receiptId: number, status: string) => {
+    if (!selectedTenant) return "";
+    if (String(status).toLowerCase() !== "approved") {
+      return " WhatsApp sends after the receipt is approved.";
+    }
+    if (selectedTenant.whatsapp_consent !== "agreed") {
+      return " WhatsApp was not sent because this resident has not agreed.";
+    }
+    try {
+      const sent = await api.sendWhatsAppReceipt(receiptId);
+      return ` WhatsApp receipt sent for ${sent.months.join(", ")}.`;
+    } catch (err) {
+      const text = (err as Error).message;
+      const detail = text.includes('"detail"') ? text.slice(text.indexOf('"detail"')) : text;
+      return ` The receipt was saved. WhatsApp was not sent: ${detail}`;
+    }
+  };
+
   const handleSubmitPayment = async () => {
     if (!selectedTenant) return;
     setIsSubmitting(true);
@@ -245,14 +278,15 @@ export default function TenantsPage() {
         if (!autoAmount || Number(autoAmount) <= 0) {
           throw new Error("Enter a valid payment amount");
         }
-        await api.autoAllocatePayment({
+        const saved = await api.autoAllocatePayment({
           occupant_id: selectedTenant.id,
           amount: autoAmount,
           credited_to: MAINTENANCE_RECEIVER,
           payment_mode: paymentMode,
           generated_by: generatedBy,
         });
-        setToast({ type: "success", message: "Auto-allocated payment recorded successfully" });
+        const whatsappNote = await whatsappAfterReceipt(saved.id, saved.status);
+        setToast({ type: "success", message: `Auto-allocated payment recorded successfully.${whatsappNote}` });
       } else {
         if (selectedMonths.size === 0) {
           throw new Error("Please select at least one month");
@@ -263,7 +297,7 @@ export default function TenantsPage() {
         }
         const sortedKeys = Array.from(selectedMonths).sort();
         const formattedMonthNames = sortedKeys.map(formatMonthDisplay).join(", ");
-        await api.createReceiptV2({
+        const saved = await api.createReceiptV2({
           occupant_id: selectedTenant.id,
           months: sortedKeys,
           amount: amtNum.toFixed(2),
@@ -271,17 +305,18 @@ export default function TenantsPage() {
           payment_mode: paymentMode,
           generated_by: generatedBy,
         });
+        const whatsappNote = await whatsappAfterReceipt(saved.id, saved.status);
         setToast({
           type: "success",
           message: isSuperAdmin
-            ? `Receipt logged for ${formattedMonthNames}`
-            : `Receipt submitted for approval (${formattedMonthNames})`,
+            ? `Receipt logged for ${formattedMonthNames}.${whatsappNote}`
+            : `Receipt submitted for approval (${formattedMonthNames}).${whatsappNote}`,
         });
       }
       qc.invalidateQueries({ queryKey: ["tenants"] });
       qc.invalidateQueries({ queryKey: ["transactions"] });
       setSelectedTenant(null);
-      setTimeout(() => setToast(null), 3000);
+      setTimeout(() => setToast(null), 6000);
     } catch (err) {
       setToast({ type: "error", message: (err as Error).message });
     } finally {
@@ -291,14 +326,35 @@ export default function TenantsPage() {
 
   const openResidentHistory = async (tenant: Occupant) => {
     setHistoryTenant(tenant);
+    setSentReceiptMonths([]);
     setLoadingHistory(true);
     try {
       const allTxns = await api.getTransactions();
       setHistoryTxns(allTxns.filter((t) => t.occupant_id === tenant.id));
+      try {
+        const sends = await api.getWhatsAppReceiptSends(tenant.id);
+        setSentReceiptMonths(sends.sends.map((send) => send.month));
+      } catch {
+        setSentReceiptMonths([]);
+      }
     } catch (err) {
       setToast({ type: "error", message: (err as Error).message });
     } finally {
       setLoadingHistory(false);
+    }
+  };
+
+  const handleSendReceipt = async (tx: Transaction) => {
+    setSendingReceiptId(tx.id);
+    try {
+      const result = await api.sendWhatsAppReceipt(tx.id);
+      setSentReceiptMonths((current) => [...new Set([...current, ...result.months])]);
+      setToast({ type: "success", message: result.message });
+      setTimeout(() => setToast(null), 3000);
+    } catch (err) {
+      setToast({ type: "error", message: (err as Error).message });
+    } finally {
+      setSendingReceiptId(null);
     }
   };
 
@@ -317,6 +373,12 @@ export default function TenantsPage() {
       if (historyTenant) {
         const refreshed = await api.getTransactions();
         setHistoryTxns(refreshed.filter((t) => t.occupant_id === historyTenant.id));
+        try {
+          const sends = await api.getWhatsAppReceiptSends(historyTenant.id);
+          setSentReceiptMonths(sends.sends.map((send) => send.month));
+        } catch {
+          setSentReceiptMonths([]);
+        }
       }
       setRestoreTarget(null);
       setRestoreReason("");
@@ -1162,6 +1224,20 @@ export default function TenantsPage() {
                         >
                           PDF
                         </button>
+                        {tx.category === "maintenance" && st === "approved" && (() => {
+                          const months = receiptMonthsOf(tx);
+                          const alreadySent = months.some((month) => sentReceiptMonths.includes(month));
+                          const noConsent = historyTenant?.whatsapp_consent !== "agreed";
+                          return (
+                            <button
+                              onClick={() => handleSendReceipt(tx)}
+                              disabled={alreadySent || noConsent || sendingReceiptId === tx.id}
+                              className="rounded-lg border border-slate-200 dark:border-white/15 px-2.5 py-1 text-xs font-bold text-slate-700 dark:text-zinc-200 disabled:opacity-50"
+                            >
+                              {alreadySent ? "Sent" : noConsent ? "No consent" : sendingReceiptId === tx.id ? "Sending..." : "Send WhatsApp"}
+                            </button>
+                          );
+                        })()}
                         {isSuperAdmin && st === "approved" && (
                           <button
                             onClick={() => {

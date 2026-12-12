@@ -145,7 +145,7 @@ export default function PrivacyPage() {
           </p>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-base leading-7 text-slate-700">
             <li>
-              <span className="font-semibold text-slate-950">Phone numbers.</span> The recipient number is the contact saved on the resident record. Before the call to Meta, the software strips spaces, plus signs, and dashes from that number.
+              <span className="font-semibold text-slate-950">Phone numbers.</span> The recipient number is the contact saved on the resident record. Before the call to Meta, the software strips spaces, plus signs, and dashes, turns a local Pakistani mobile number into country code 92, and refuses a number that is not 11 to 15 digits.
             </li>
             <li>
               <span className="font-semibold text-slate-950">Message content.</span> The text of the message is sent to Meta in the API request. For a dues reminder, that text includes the resident’s name, flat number, amount due, and unpaid months.
@@ -155,7 +155,7 @@ export default function PrivacyPage() {
             </li>
           </ul>
           <p className="mt-3 text-base leading-7 text-slate-700">
-            Our database does not store the message text, the message identifier, or delivery status. Those values exist in the send request, in Meta’s response, and in the staff member’s browser until they leave the page. The portal does not subscribe to WhatsApp webhooks, so it does not receive or store later delivery or read receipts from Meta.
+            Our database does not store the message text. For a maintenance receipt, it stores the month that was sent, the time, the phone number used, and the message identifier Meta returns, so the same month is not sent again. The portal does not subscribe to WhatsApp webhooks, so it does not receive or store later delivery or read receipts from Meta.
           </p>
           <p className="mt-3 text-base leading-7 text-slate-700">
             Meta’s own privacy notices describe how Meta handles WhatsApp data:{" "}
@@ -246,7 +246,7 @@ export default function PrivacyPage() {
             <li>Staff passwords are stored as bcrypt hashes.</li>
             <li>A signed-in session is a JSON Web Token that expires 24 hours after it is issued. The browser keeps it in localStorage. Signing out removes it from that browser.</li>
             <li>Portal pages that show resident and finance records require a valid staff token. This privacy page does not.</li>
-            <li>WhatsApp message text and delivery status are not written into our database.</li>
+            <li>WhatsApp message text is not written into our database. A sent maintenance receipt is recorded by month so it is not sent twice.</li>
           </ul>
           <p className="mt-3 text-base leading-7 text-slate-700">
             The association keeps resident details, CNIC numbers, payment records, staff accounts, and the audit log for 1 week, including after someone moves out and after a deletion request, and then deletes them. Only the admin can open the database and its backups.

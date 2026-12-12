@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Date, Enum, Numeric, Boolean, Text
+from sqlalchemy import Column, Integer, String, Float, ForeignKey, DateTime, Date, Enum, Numeric, Boolean, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 import enum
 try:
@@ -252,3 +252,32 @@ class ExtraCurricularSource(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
 
     transactions = relationship("Transaction", back_populates="extra_source")
+
+
+class WhatsAppSendAttempt(Base):
+    """One row per WhatsApp send attempt, used to rate-limit staff and residents."""
+
+    __tablename__ = "whatsapp_send_attempts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    occupant_id = Column(Integer, ForeignKey("occupants.id"), nullable=True, index=True)
+    kind = Column(String, nullable=False)  # reminder | receipt
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+
+class WhatsAppReceiptSend(Base):
+    """A maintenance month whose receipt was sent, or is being sent, on WhatsApp."""
+
+    __tablename__ = "whatsapp_receipt_sends"
+    __table_args__ = (UniqueConstraint("occupant_id", "month", name="uq_whatsapp_receipt_month"),)
+
+    id = Column(Integer, primary_key=True, index=True)
+    occupant_id = Column(Integer, ForeignKey("occupants.id"), nullable=False, index=True)
+    transaction_id = Column(Integer, ForeignKey("transactions.id"), nullable=False, index=True)
+    month = Column(String, nullable=False)  # YYYY-MM
+    phone = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="sending")  # sending | sent
+    message_id = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    sent_at = Column(DateTime, nullable=True)

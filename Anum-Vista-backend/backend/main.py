@@ -7,7 +7,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func, text, inspect, case
 from typing import List, Optional
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from decimal import Decimal
 
 try:
@@ -1847,14 +1847,79 @@ def generate_due_reminder_notifications(
 
 # ─── WHATSAPP INTEGRATION ────────────────────────────────────────────────────
 try:
-    from backend.whatsapp_service import get_adapter, is_configured, get_provider_name, WhatsAppMessage
+    from backend.whatsapp_service import (
+        get_adapter, is_configured, get_provider_name, WhatsAppMessage,
+        normalize_whatsapp_phone, PhoneNumberError, receipt_months, build_receipt_pdf,
+    )
+    from backend import whatsapp_service as whatsapp_service
 except ImportError:
-    from whatsapp_service import get_adapter, is_configured, get_provider_name, WhatsAppMessage
+    from whatsapp_service import (
+        get_adapter, is_configured, get_provider_name, WhatsAppMessage,
+        normalize_whatsapp_phone, PhoneNumberError, receipt_months, build_receipt_pdf,
+    )
+    import whatsapp_service
+
+WHATSAPP_USER_LIMIT = 30
+WHATSAPP_USER_WINDOW = timedelta(minutes=10)
+WHATSAPP_OCCUPANT_LIMIT = 3
+WHATSAPP_OCCUPANT_WINDOW = timedelta(hours=1)
+WHATSAPP_BULK_MAX = 10
+_WHATSAPP_VOID = {
+    models.TransactionStatus.restored,
+    models.TransactionStatus.cancelled,
+    models.TransactionStatus.rejected,
+}
 
 
 @app.get("/api/whatsapp/config")
 def get_whatsapp_config(user: models.User = Depends(require_admin)):
-    return {"configured": is_configured(), "provider": get_provider_name()}
+    return {
+        "configured": is_configured(),
+        "provider": get_provider_name(),
+        "receipt_template": whatsapp_service.RECEIPT_TEMPLATE,
+        "token_set": bool(os.getenv("WHATSAPP_API_KEY", "").strip() and os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip()),
+    }
+
+
+def _whatsapp_phone(raw: str) -> str:
+    try:
+        return normalize_whatsapp_phone(raw)
+    except PhoneNumberError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+def _whatsapp_quota_exceeded(db: Session, user: models.User, occupant_id, count: int) -> Optional[str]:
+    now = datetime.utcnow()
+    user_recent = db.query(models.WhatsAppSendAttempt).filter(
+        models.WhatsAppSendAttempt.user_id == user.id,
+        models.WhatsAppSendAttempt.created_at >= now - WHATSAPP_USER_WINDOW,
+    ).count()
+    if user_recent + count > WHATSAPP_USER_LIMIT:
+        return "Too many WhatsApp sends. Wait a few minutes and try again."
+    if occupant_id is not None:
+        occupant_recent = db.query(models.WhatsAppSendAttempt).filter(
+            models.WhatsAppSendAttempt.occupant_id == int(occupant_id),
+            models.WhatsAppSendAttempt.created_at >= now - WHATSAPP_OCCUPANT_WINDOW,
+        ).count()
+        if occupant_recent + count > WHATSAPP_OCCUPANT_LIMIT:
+            return "Too many WhatsApp sends to this resident. Try again later."
+    return None
+
+
+def _record_whatsapp_attempt(db: Session, user: models.User, occupant_id, kind: str, count: int = 1):
+    """Refuse a burst of sends, then record this attempt."""
+    reason = _whatsapp_quota_exceeded(db, user, occupant_id, count)
+    if reason:
+        raise HTTPException(status_code=429, detail=reason)
+    now = datetime.utcnow()
+    for _ in range(count):
+        db.add(models.WhatsAppSendAttempt(
+            user_id=user.id,
+            occupant_id=int(occupant_id) if occupant_id is not None else None,
+            kind=kind,
+            created_at=now,
+        ))
+    db.commit()
 
 
 def _agreed_whatsapp_phone(db: Session, occupant_id):
@@ -1876,7 +1941,147 @@ def _agreed_whatsapp_phone(db: Session, occupant_id):
     phone = (occupant.contact or "").strip()
     if not phone:
         raise HTTPException(status_code=400, detail="This resident has no phone number")
-    return occupant, phone
+    return occupant, _whatsapp_phone(phone)
+
+
+def _receipt_amount(amount) -> str:
+    number = Decimal(str(amount))
+    if number == number.to_integral():
+        return str(int(number))
+    return f"{number:.2f}"
+
+
+def _receipt_filename(receipt_no: str) -> str:
+    safe = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in receipt_no)[:80]
+    return f"Anum-Vista-Receipt-{safe or 'receipt'}.pdf"
+
+
+def _active_receipt_sends(db: Session, occupant_id: int, months: list[str]):
+    rows = db.query(models.WhatsAppReceiptSend).filter(
+        models.WhatsAppReceiptSend.occupant_id == occupant_id,
+        models.WhatsAppReceiptSend.month.in_(months),
+    ).all()
+    active = []
+    now = datetime.utcnow()
+    for row in rows:
+        txn = db.query(models.Transaction).filter(models.Transaction.id == row.transaction_id).first()
+        stale_send = row.status == "sending" and row.created_at and row.created_at < now - timedelta(minutes=2)
+        if txn is None or txn.status in _WHATSAPP_VOID or stale_send:
+            db.delete(row)
+            continue
+        active.append(row)
+    return active
+
+
+@app.get("/api/whatsapp/receipt-sends")
+def list_whatsapp_receipt_sends(
+    occupant_id: int,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(require_admin),
+):
+    rows = db.query(models.WhatsAppReceiptSend).filter(
+        models.WhatsAppReceiptSend.occupant_id == occupant_id,
+        models.WhatsAppReceiptSend.status == "sent",
+    ).all()
+    sends = []
+    for row in rows:
+        txn = db.query(models.Transaction).filter(models.Transaction.id == row.transaction_id).first()
+        if txn is None or txn.status in _WHATSAPP_VOID:
+            continue
+        sends.append({
+            "transaction_id": row.transaction_id,
+            "month": row.month,
+            "sent_at": row.sent_at.isoformat() if row.sent_at else None,
+        })
+    return {"sends": sends}
+
+
+@app.post("/api/whatsapp/send-receipt")
+def send_whatsapp_receipt(
+    payload: dict,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(require_admin),
+):
+    from sqlalchemy.exc import IntegrityError
+
+    try:
+        transaction_id = int(payload.get("transaction_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="transaction_id is required")
+    txn = db.query(models.Transaction).filter(models.Transaction.id == transaction_id).first()
+    if not txn or not txn.occupant_id:
+        raise HTTPException(status_code=404, detail="Receipt not found")
+    if txn.category != models.TransactionCategory.maintenance:
+        raise HTTPException(status_code=400, detail="Only a maintenance receipt can be sent")
+    if txn.status != models.TransactionStatus.approved:
+        raise HTTPException(status_code=400, detail="Approve the receipt before sending it")
+
+    _record_whatsapp_attempt(db, user, txn.occupant_id, "receipt")
+    occupant, phone = _agreed_whatsapp_phone(db, txn.occupant_id)
+    months = receipt_months(txn.notes, txn.date or txn.created_at)
+    if not months:
+        raise HTTPException(status_code=400, detail="This receipt has no month")
+
+    active = _active_receipt_sends(db, occupant.id, months)
+    if active:
+        db.commit()
+        taken = ", ".join(sorted({row.month for row in active}))
+        raise HTTPException(
+            status_code=409,
+            detail=f"A receipt for {taken} was already sent to this resident",
+        )
+    db.flush()
+
+    for month in months:
+        db.add(models.WhatsAppReceiptSend(
+            occupant_id=occupant.id,
+            transaction_id=txn.id,
+            month=month,
+            phone=phone,
+            status="sending",
+            created_at=datetime.utcnow(),
+        ))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A receipt for this month was already sent to this resident")
+
+    when = txn.created_at or txn.date or datetime.utcnow()
+    if when.tzinfo is None:
+        when = when + timedelta(hours=5)
+    amount = _receipt_amount(txn.amount)
+    params = {
+        "resident_name": occupant.name or "Resident",
+        "flat": occupant.unit.unit_no if occupant.unit else "",
+        "receipt": txn.receipt_no or f"TXN-{txn.id}",
+        "amount": amount,
+        "payment_date": when.strftime("%d %b %Y"),
+    }
+    filename = _receipt_filename(params["receipt"])
+    pdf_bytes = build_receipt_pdf({
+        **params,
+        "months": ", ".join(months),
+        "payment_mode": (txn.payment_mode or "cash").replace("_", " "),
+    })
+    result = whatsapp_service.deliver_receipt_pdf(phone, pdf_bytes, filename, params)
+    rows = db.query(models.WhatsAppReceiptSend).filter(
+        models.WhatsAppReceiptSend.transaction_id == txn.id,
+        models.WhatsAppReceiptSend.status == "sending",
+    ).all()
+    if not result.success:
+        for row in rows:
+            db.delete(row)
+        db.commit()
+        raise HTTPException(status_code=502, detail=result.error or "Failed to send")
+
+    sent_at = datetime.utcnow()
+    for row in rows:
+        row.status = "sent"
+        row.message_id = result.message_id
+        row.sent_at = sent_at
+    db.commit()
+    return {"ok": True, "message": f"Sent to {phone}", "months": months, "message_id": result.message_id}
 
 
 @app.post("/api/whatsapp/send")
@@ -1888,8 +2093,15 @@ def send_whatsapp_message(
     message = (payload.get("message") or "").strip()
     if not message:
         raise HTTPException(status_code=400, detail="message is required")
+    if len(message) > 1000:
+        raise HTTPException(status_code=400, detail="Message is too long")
+    try:
+        occupant_id = int(payload.get("occupant_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="occupant_id is required")
+    _record_whatsapp_attempt(db, user, occupant_id, "reminder")
 
-    occupant, phone = _agreed_whatsapp_phone(db, payload.get("occupant_id"))
+    occupant, phone = _agreed_whatsapp_phone(db, occupant_id)
     adapter = get_adapter()
     result = adapter.send_message(WhatsAppMessage(to=phone, body=message, occupant_id=occupant.id))
 
@@ -1907,16 +2119,22 @@ def send_whatsapp_bulk(
     entries = payload.get("entries", [])
     if not entries:
         raise HTTPException(status_code=400, detail="entries list is required")
+    if len(entries) > WHATSAPP_BULK_MAX:
+        raise HTTPException(status_code=400, detail=f"Send at most {WHATSAPP_BULK_MAX} messages at a time")
+    reason = _whatsapp_quota_exceeded(db, user, None, len(entries))
+    if reason:
+        raise HTTPException(status_code=429, detail=reason)
 
     messages = []
     skipped = 0
     for entry in entries:
         message = (entry.get("message") or "").strip()
         occupant_id = entry.get("occupant_id")
-        if not message or occupant_id is None:
+        if not message or occupant_id is None or len(message) > 1000:
             skipped += 1
             continue
         try:
+            _record_whatsapp_attempt(db, user, occupant_id, "reminder")
             occupant, phone = _agreed_whatsapp_phone(db, occupant_id)
         except HTTPException:
             skipped += 1

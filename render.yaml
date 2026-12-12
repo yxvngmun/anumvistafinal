@@ -18,4 +18,14 @@ services:
         generateValue: true
       - key: CORS_ORIGINS
         value: "*"
+      - key: WHATSAPP_PROVIDER
+        value: meta
+      - key: WHATSAPP_API_KEY
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_RECEIPT_TEMPLATE
+        value: maintenance_receipt
+      - key: WHATSAPP_TEMPLATE_LANGUAGE
+        value: en
 

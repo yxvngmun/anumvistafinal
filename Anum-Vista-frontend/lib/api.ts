@@ -552,6 +552,12 @@ export const api = {
   sendWhatsAppBulk: (payload: WhatsAppBulkPayload): Promise<{ ok: boolean; sent: number; failed: number; skipped?: number }> =>
     fetchJson("/whatsapp/send-bulk", { method: "POST", body: JSON.stringify(payload) }),
 
+  getWhatsAppReceiptSends: (occupantId: number): Promise<{ sends: { transaction_id: number; month: string; sent_at: string | null }[] }> =>
+    fetchJson(`/whatsapp/receipt-sends?occupant_id=${occupantId}`),
+
+  sendWhatsAppReceipt: (transactionId: number): Promise<{ ok: boolean; message: string; months: string[] }> =>
+    fetchJson("/whatsapp/send-receipt", { method: "POST", body: JSON.stringify({ transaction_id: transactionId }) }),
+
   getWhatsAppConfig: (): Promise<{ configured: boolean; provider: string | null }> =>
     fetchJson("/whatsapp/config"),
 
